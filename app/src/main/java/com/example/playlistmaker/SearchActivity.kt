@@ -16,6 +16,7 @@ import com.google.android.material.button.MaterialButton
 import androidx.core.widget.doOnTextChanged
 import androidx.recyclerview.widget.RecyclerView
 import androidx.recyclerview.widget.LinearLayoutManager
+import com.google.gson.Gson
 import retrofit2.Call
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
@@ -59,10 +60,18 @@ class SearchActivity : AppCompatActivity() {
 
         val searchHistory = SearchHistory(sharedPrefs)
 
+        fun onTrackSelected(track: Track) {
+            searchHistory.addTrack(track)
+            val track_json = Gson().toJson(track)
+            val playerIntent = Intent(this, AudioPlayerActivity::class.java)
+            playerIntent.putExtra("track_json", track_json)
+            startActivity(playerIntent)
+        }
+
         val tracksRecyclerView = findViewById<RecyclerView>(R.id.tracksRecyclerView)
         tracksRecyclerView.layoutManager = LinearLayoutManager(this)
         tracksRecyclerView.adapter = TrackAdapter(tracks) { track ->
-            searchHistory.addTrack(track)
+            onTrackSelected(track)
         }
 
         val historyRecyclerView = findViewById<RecyclerView>(R.id.historyRecyclerView)
@@ -85,7 +94,7 @@ class SearchActivity : AppCompatActivity() {
         }
 
         historyRecyclerView.adapter = TrackAdapter(historyTracks) { track ->
-            searchHistory.addTrack(track)
+            onTrackSelected(track)
             updateHistoryVisibility()
         }
 
