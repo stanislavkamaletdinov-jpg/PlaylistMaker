@@ -45,8 +45,6 @@ class MainActivity : AppCompatActivity() {
             insets
         }
 
-
-
         val searchButton = findViewById<MaterialButton>(R.id.searchButton)
         val mediaButton = findViewById<MaterialButton>(R.id.mediaButton)
         val settingsButton = findViewById<MaterialButton>(R.id.settingsButton)

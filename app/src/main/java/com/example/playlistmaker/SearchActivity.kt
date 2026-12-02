@@ -59,10 +59,17 @@ class SearchActivity : AppCompatActivity() {
 
         val searchHistory = SearchHistory(sharedPrefs)
 
+        fun onTrackSelected(track: Track) {
+            searchHistory.addTrack(track)
+            val playerIntent = Intent(this, AudioPlayerActivity::class.java)
+            playerIntent.putExtra("track", track)
+            startActivity(playerIntent)
+        }
+
         val tracksRecyclerView = findViewById<RecyclerView>(R.id.tracksRecyclerView)
         tracksRecyclerView.layoutManager = LinearLayoutManager(this)
         tracksRecyclerView.adapter = TrackAdapter(tracks) { track ->
-            searchHistory.addTrack(track)
+            onTrackSelected(track)
         }
 
         val historyRecyclerView = findViewById<RecyclerView>(R.id.historyRecyclerView)
@@ -85,7 +92,7 @@ class SearchActivity : AppCompatActivity() {
         }
 
         historyRecyclerView.adapter = TrackAdapter(historyTracks) { track ->
-            searchHistory.addTrack(track)
+            onTrackSelected(track)
             updateHistoryVisibility()
         }
 
