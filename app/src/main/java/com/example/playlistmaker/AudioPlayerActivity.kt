@@ -7,13 +7,13 @@ import android.widget.ImageView
 import android.widget.TextView
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.IntentCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.bumptech.glide.Glide
 import com.bumptech.glide.load.resource.bitmap.CenterCrop
 import com.bumptech.glide.load.resource.bitmap.RoundedCorners
 import com.google.android.material.button.MaterialButton
-import com.google.gson.Gson
 
 class AudioPlayerActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -27,10 +27,8 @@ class AudioPlayerActivity : AppCompatActivity() {
             finish()
         }
 
-        val trackJson = intent.getStringExtra("track_json")
-        if (!trackJson.isNullOrBlank()) {
-            val track = Gson().fromJson(trackJson, Track::class.java)
-
+        val track = IntentCompat.getParcelableExtra(intent, "track", Track::class.java)
+        if (track != null) {
             val playerCover = findViewById<ImageView>(R.id.playerCover)
             val cornerRadius = resources.getDimensionPixelSize(R.dimen.corner_radius)
             Glide.with(playerCover)
@@ -45,7 +43,6 @@ class AudioPlayerActivity : AppCompatActivity() {
 
             val playerArtistName = findViewById<TextView>(R.id.playerArtistName)
             playerArtistName.text = track.artistName
-
 
             val playerDuration = findViewById<TextView>(R.id.playerDuration)
             if (track.trackTimeMillis == null) {

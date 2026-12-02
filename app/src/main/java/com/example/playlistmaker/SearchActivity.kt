@@ -16,7 +16,6 @@ import com.google.android.material.button.MaterialButton
 import androidx.core.widget.doOnTextChanged
 import androidx.recyclerview.widget.RecyclerView
 import androidx.recyclerview.widget.LinearLayoutManager
-import com.google.gson.Gson
 import retrofit2.Call
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
@@ -62,9 +61,8 @@ class SearchActivity : AppCompatActivity() {
 
         fun onTrackSelected(track: Track) {
             searchHistory.addTrack(track)
-            val track_json = Gson().toJson(track)
             val playerIntent = Intent(this, AudioPlayerActivity::class.java)
-            playerIntent.putExtra("track_json", track_json)
+            playerIntent.putExtra("track", track)
             startActivity(playerIntent)
         }
 
