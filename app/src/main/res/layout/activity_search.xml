@@ -89,7 +89,7 @@
             android:textColor="@color/YP_black"
             android:textColorHint="@color/search_field_text"
             android:textSize="@dimen/search_field_text_size"
-            android:imeOptions="actionDone"
+            android:imeOptions="actionDone|flagNoFullscreen"
             android:singleLine="true"
             />
 

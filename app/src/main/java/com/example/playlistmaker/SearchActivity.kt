@@ -2,6 +2,8 @@ package com.example.playlistmaker
 
 import android.content.Intent
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
@@ -16,6 +18,7 @@ import com.google.android.material.button.MaterialButton
 import androidx.core.widget.doOnTextChanged
 import androidx.recyclerview.widget.RecyclerView
 import androidx.recyclerview.widget.LinearLayoutManager
+import kotlinx.coroutines.Runnable
 import retrofit2.Call
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
@@ -23,8 +26,15 @@ import retrofit2.Callback
 import retrofit2.Response
 
 class SearchActivity : AppCompatActivity() {
-    var searchText: String = ""
 
+    companion object {
+        private const val DELAY = 2000L
+    }
+
+    private val mainThreadHandler = Handler(Looper.getMainLooper())
+    private lateinit var searchRunnable: Runnable
+    private var isSearchPending = false
+    var searchText: String = ""
     val tracks = arrayListOf<Track>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -104,22 +114,6 @@ class SearchActivity : AppCompatActivity() {
 
         var searchVersion = 0
 
-        searchEditText.doOnTextChanged { s, start, before, count ->
-            searchText = s?.toString() ?: ""
-            if (s.isNullOrEmpty()) {
-                clearButton.visibility = View.GONE
-                searchVersion += 1
-                tracks.clear()
-                emptyPlaceholder.visibility = View.GONE
-                errorPlaceholder.visibility = View.GONE
-                tracksRecyclerView.visibility = View.GONE
-                tracksRecyclerView.adapter?.notifyDataSetChanged()
-            } else {
-                clearButton.visibility = View.VISIBLE
-            }
-            updateHistoryVisibility()
-        }
-
         searchEditText.setOnFocusChangeListener { _, _ ->
             updateHistoryVisibility()
         }
@@ -182,6 +176,33 @@ class SearchActivity : AppCompatActivity() {
             })
         }
 
+        searchRunnable = Runnable {
+            isSearchPending = false
+            searchTracks(searchText)
+        }
+
+        searchEditText.doOnTextChanged { s, start, before, count ->
+            searchVersion += 1
+            searchText = s?.toString() ?: ""
+            if (s.isNullOrEmpty()) {
+                clearButton.visibility = View.GONE
+                tracks.clear()
+                emptyPlaceholder.visibility = View.GONE
+                errorPlaceholder.visibility = View.GONE
+                tracksRecyclerView.visibility = View.GONE
+                tracksRecyclerView.adapter?.notifyDataSetChanged()
+            } else {
+                clearButton.visibility = View.VISIBLE
+            }
+            updateHistoryVisibility()
+            mainThreadHandler.removeCallbacks(searchRunnable)
+            isSearchPending = false
+            if (searchText.isNotBlank()) {
+                mainThreadHandler.postDelayed(searchRunnable, DELAY)
+                isSearchPending = true
+            }
+        }
+
         val retryButton = findViewById<MaterialButton>(R.id.retryButton)
         retryButton.setOnClickListener {
             searchTracks(lastFailedQuery)
@@ -190,6 +211,8 @@ class SearchActivity : AppCompatActivity() {
         searchEditText.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_DONE) {
                 if (searchText.isNotBlank()) {
+                    mainThreadHandler.removeCallbacks(searchRunnable)
+                    isSearchPending = false
                     searchTracks(searchText)
                 }
                 true
@@ -235,5 +258,23 @@ class SearchActivity : AppCompatActivity() {
         searchText = savedInstanceState.getString("SEARCH_TEXT", "")
         val searchEditText = findViewById<EditText>(R.id.searchEditText)
         searchEditText.setText(searchText)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        mainThreadHandler.removeCallbacks(searchRunnable)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (isSearchPending && searchText.isNotBlank()) {
+            mainThreadHandler.removeCallbacks(searchRunnable)
+            mainThreadHandler.postDelayed(searchRunnable, DELAY)
+        }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        mainThreadHandler.removeCallbacks(searchRunnable)
     }
 }
