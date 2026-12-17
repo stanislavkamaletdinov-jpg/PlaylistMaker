@@ -207,11 +207,11 @@ class SearchActivity : AppCompatActivity() {
             searchVersion += 1
             progressBar.visibility = View.GONE
             searchText = s?.toString() ?: ""
+            errorPlaceholder.visibility = View.GONE
             if (s.isNullOrEmpty()) {
                 clearButton.visibility = View.GONE
                 tracks.clear()
                 emptyPlaceholder.visibility = View.GONE
-                errorPlaceholder.visibility = View.GONE
                 tracksRecyclerView.visibility = View.GONE
                 tracksRecyclerView.adapter?.notifyDataSetChanged()
             } else {
