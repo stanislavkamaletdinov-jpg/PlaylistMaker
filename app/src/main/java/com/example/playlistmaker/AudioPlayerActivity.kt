@@ -2,10 +2,13 @@ package com.example.playlistmaker
 
 import android.media.MediaPlayer
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.View
 import android.view.View.GONE
 import android.widget.ImageView
 import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.IntentCompat
@@ -15,6 +18,9 @@ import com.bumptech.glide.Glide
 import com.bumptech.glide.load.resource.bitmap.CenterCrop
 import com.bumptech.glide.load.resource.bitmap.RoundedCorners
 import com.google.android.material.button.MaterialButton
+import java.io.IOException
+import java.lang.IllegalArgumentException
+import java.lang.IllegalStateException
 
 class AudioPlayerActivity : AppCompatActivity() {
     companion object {
@@ -26,13 +32,19 @@ class AudioPlayerActivity : AppCompatActivity() {
 
     private var playerState = STATE_DEFAULT
     private lateinit var play: MaterialButton
+    private lateinit var playerProgress: TextView
+
+    private val mainThreadHandler = Handler(Looper.getMainLooper())
+
     private var mediaPlayer = MediaPlayer()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContentView(R.layout.activity_audio_player)
+
         play = findViewById(R.id.playerPlayButton)
+        playerProgress = findViewById(R.id.playerProgress)
 
         val playerBackButton = findViewById<MaterialButton>(R.id.playerBackButton)
 
@@ -45,6 +57,8 @@ class AudioPlayerActivity : AppCompatActivity() {
         if (track != null) {
             if (!track.previewUrl.isNullOrBlank()) {
                 preparePlayer(track.previewUrl)
+            } else {
+                showPreviewUnavailable()
             }
             val playerCover = findViewById<ImageView>(R.id.playerCover)
             val cornerRadius = resources.getDimensionPixelSize(R.dimen.corner_radius)
@@ -114,6 +128,7 @@ class AudioPlayerActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        mainThreadHandler.removeCallbacks(progressRunnable)
         mediaPlayer.release()
     }
 
@@ -143,6 +158,16 @@ class AudioPlayerActivity : AppCompatActivity() {
         mediaPlayer.setOnCompletionListener {
             play.setIconResource(R.drawable.ic_play_arrow_84x84)
             playerState = STATE_PREPARED
+            mainThreadHandler.removeCallbacks(progressRunnable)
+            playerProgress.setText(R.string.player_initial_progress)
+        }
+        mediaPlayer.setOnErrorListener { _, _, _ ->
+            showPreviewUnavailable()
+            mainThreadHandler.removeCallbacks(progressRunnable)
+            playerState = STATE_DEFAULT
+            play.isEnabled = false
+            play.setIconResource(R.drawable.ic_play_arrow_84x84)
+            true
         }
         mediaPlayer.prepareAsync()
     }
@@ -151,11 +176,35 @@ class AudioPlayerActivity : AppCompatActivity() {
         mediaPlayer.start()
         play.setIconResource(R.drawable.ic_pause_button_84x84)
         playerState = STATE_PLAYING
+        mainThreadHandler.post(progressRunnable)
     }
 
     private fun pausePlayer() {
         mediaPlayer.pause()
         play.setIconResource(R.drawable.ic_play_arrow_84x84)
         playerState = STATE_PAUSED
+        mainThreadHandler.removeCallbacks(progressRunnable)
+    }
+
+    private fun updateProgress() {
+        val currentPosition = mediaPlayer.currentPosition
+        val totalSeconds = currentPosition / 1000
+        val minutes = totalSeconds / 60
+        val seconds = totalSeconds % 60
+        playerProgress.text =
+            minutes.toString().padStart(2, '0') + ":" + seconds.toString().padStart(2, '0')
+    }
+
+    private val progressRunnable = object : Runnable {
+        override fun run() {
+            if (playerState == STATE_PLAYING) {
+                updateProgress()
+                mainThreadHandler.postDelayed(this, 300L)
+            }
+        }
+    }
+
+    private fun showPreviewUnavailable() {
+        Toast.makeText(this, R.string.preview_unavailable, Toast.LENGTH_SHORT).show()
     }
 }
