@@ -9,6 +9,7 @@ import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
@@ -82,6 +83,8 @@ class SearchActivity : AppCompatActivity() {
             onTrackSelected(track)
         }
 
+        val progressBar = findViewById<ProgressBar>(R.id.progressBar)
+
         val historyRecyclerView = findViewById<RecyclerView>(R.id.historyRecyclerView)
         historyRecyclerView.layoutManager = LinearLayoutManager(this)
         val historyTracks = arrayListOf<Track>()
@@ -132,6 +135,10 @@ class SearchActivity : AppCompatActivity() {
         }
 
         fun searchTracks(query: String) {
+            progressBar.visibility = View.VISIBLE
+            tracksRecyclerView.visibility = View.GONE
+            emptyPlaceholder.visibility = View.GONE
+            errorPlaceholder.visibility = View.GONE
             val call = iTunesApi.search(query)
             searchVersion += 1
             val requestVersion = searchVersion
@@ -143,6 +150,7 @@ class SearchActivity : AppCompatActivity() {
                     if (requestVersion != searchVersion) {
                         return
                     }
+                    progressBar.visibility = View.GONE
                     if (response.isSuccessful) {
                         errorPlaceholder.visibility = View.GONE
                         val foundTracks = response.body()?.results
@@ -170,6 +178,7 @@ class SearchActivity : AppCompatActivity() {
                     if (requestVersion != searchVersion) {
                         return
                     }
+                    progressBar.visibility = View.GONE
                     showError(query)
                 }
 
@@ -183,6 +192,7 @@ class SearchActivity : AppCompatActivity() {
 
         searchEditText.doOnTextChanged { s, start, before, count ->
             searchVersion += 1
+            progressBar.visibility = View.GONE
             searchText = s?.toString() ?: ""
             if (s.isNullOrEmpty()) {
                 clearButton.visibility = View.GONE
@@ -243,7 +253,12 @@ class SearchActivity : AppCompatActivity() {
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.main)) { v, insets ->
             val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
-            v.setPadding(systemBars.left, systemBars.top, systemBars.right, maxOf(systemBars.bottom, ime.bottom))
+            v.setPadding(
+                systemBars.left,
+                systemBars.top,
+                systemBars.right,
+                maxOf(systemBars.bottom, ime.bottom)
+            )
             insets
         }
     }
