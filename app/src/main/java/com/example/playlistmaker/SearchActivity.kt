@@ -30,13 +30,24 @@ class SearchActivity : AppCompatActivity() {
 
     companion object {
         private const val DELAY = 2000L
+        private const val CLICK_DEBOUNCE_DELAY = 1000L
     }
 
     private val mainThreadHandler = Handler(Looper.getMainLooper())
     private lateinit var searchRunnable: Runnable
     private var isSearchPending = false
+    private var isClickAllowed = true
     var searchText: String = ""
     val tracks = arrayListOf<Track>()
+
+    private fun clickDebounce(): Boolean {
+        val current = isClickAllowed
+        if (isClickAllowed) {
+            isClickAllowed = false
+            mainThreadHandler.postDelayed({ isClickAllowed = true }, CLICK_DEBOUNCE_DELAY)
+        }
+        return current
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -71,10 +82,12 @@ class SearchActivity : AppCompatActivity() {
         val searchHistory = SearchHistory(sharedPrefs)
 
         fun onTrackSelected(track: Track) {
-            searchHistory.addTrack(track)
-            val playerIntent = Intent(this, AudioPlayerActivity::class.java)
-            playerIntent.putExtra("track", track)
-            startActivity(playerIntent)
+            if (clickDebounce()) {
+                searchHistory.addTrack(track)
+                val playerIntent = Intent(this, AudioPlayerActivity::class.java)
+                playerIntent.putExtra("track", track)
+                startActivity(playerIntent)
+            }
         }
 
         val tracksRecyclerView = findViewById<RecyclerView>(R.id.tracksRecyclerView)
