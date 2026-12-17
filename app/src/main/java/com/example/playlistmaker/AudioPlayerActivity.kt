@@ -1,5 +1,6 @@
 package com.example.playlistmaker
 
+import android.media.MediaPlayer
 import android.os.Bundle
 import android.view.View
 import android.view.View.GONE
@@ -16,10 +17,22 @@ import com.bumptech.glide.load.resource.bitmap.RoundedCorners
 import com.google.android.material.button.MaterialButton
 
 class AudioPlayerActivity : AppCompatActivity() {
+    companion object {
+        private const val STATE_DEFAULT = 0
+        private const val STATE_PREPARED = 1
+        private const val STATE_PLAYING = 2
+        private const val STATE_PAUSED = 3
+    }
+
+    private var playerState = STATE_DEFAULT
+    private lateinit var play: MaterialButton
+    private var mediaPlayer = MediaPlayer()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContentView(R.layout.activity_audio_player)
+        play = findViewById(R.id.playerPlayButton)
 
         val playerBackButton = findViewById<MaterialButton>(R.id.playerBackButton)
 
@@ -28,7 +41,11 @@ class AudioPlayerActivity : AppCompatActivity() {
         }
 
         val track = IntentCompat.getParcelableExtra(intent, "track", Track::class.java)
+
         if (track != null) {
+            if (!track.previewUrl.isNullOrBlank()) {
+                preparePlayer(track.previewUrl)
+            }
             val playerCover = findViewById<ImageView>(R.id.playerCover)
             val cornerRadius = resources.getDimensionPixelSize(R.dimen.corner_radius)
             Glide.with(playerCover)
@@ -48,17 +65,19 @@ class AudioPlayerActivity : AppCompatActivity() {
             if (track.trackTimeMillis == null) {
                 findViewById<View>(R.id.playerDurationRow).visibility = GONE
             } else {
-                val totalSeconds = track.trackTimeMillis/1000
-                val minutes = totalSeconds/60
-                val seconds = totalSeconds%60
-                playerDuration.text = minutes.toString().padStart(2, '0') + ":" + seconds.toString().padStart(2, '0')
+                val totalSeconds = track.trackTimeMillis / 1000
+                val minutes = totalSeconds / 60
+                val seconds = totalSeconds % 60
+                playerDuration.text =
+                    minutes.toString().padStart(2, '0') + ":" + seconds.toString().padStart(2, '0')
             }
 
             val playerAlbumName = findViewById<TextView>(R.id.playerAlbumName)
             if (track.collectionName.isNullOrBlank()) {
                 findViewById<View>(R.id.playerAlbumRow).visibility = GONE
             } else {
-            playerAlbumName.text = track.collectionName }
+                playerAlbumName.text = track.collectionName
+            }
 
             val playerReleaseYear = findViewById<TextView>(R.id.playerReleaseYear)
             if (track.releaseDate.isNullOrBlank()) {
@@ -87,5 +106,56 @@ class AudioPlayerActivity : AppCompatActivity() {
             v.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom)
             insets
         }
+
+        play.setOnClickListener {
+            playbackControl()
+        }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        mediaPlayer.release()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        if (playerState == STATE_PLAYING) pausePlayer()
+    }
+
+    private fun playbackControl() {
+        when (playerState) {
+            STATE_PLAYING -> {
+                pausePlayer()
+            }
+
+            STATE_PREPARED, STATE_PAUSED -> {
+                startPlayer()
+            }
+        }
+    }
+
+    fun preparePlayer(previewUrl: String) {
+        mediaPlayer.setDataSource(previewUrl)
+        mediaPlayer.setOnPreparedListener {
+            play.isEnabled = true
+            playerState = STATE_PREPARED
+        }
+        mediaPlayer.setOnCompletionListener {
+            play.setIconResource(R.drawable.ic_play_arrow_84x84)
+            playerState = STATE_PREPARED
+        }
+        mediaPlayer.prepareAsync()
+    }
+
+    private fun startPlayer() {
+        mediaPlayer.start()
+        play.setIconResource(R.drawable.ic_pause_button_84x84)
+        playerState = STATE_PLAYING
+    }
+
+    private fun pausePlayer() {
+        mediaPlayer.pause()
+        play.setIconResource(R.drawable.ic_play_arrow_84x84)
+        playerState = STATE_PAUSED
     }
 }
