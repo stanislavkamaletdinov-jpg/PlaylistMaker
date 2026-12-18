@@ -99,6 +99,7 @@
             app:icon="@drawable/ic_play_arrow_84x84"
             android:elevation="0dp"
             android:stateListAnimator="@null"
+            android:enabled="false"
             app:backgroundTint="@android:color/transparent"
             app:iconTint="@color/primary_text"
             android:layout_marginTop="28dp"

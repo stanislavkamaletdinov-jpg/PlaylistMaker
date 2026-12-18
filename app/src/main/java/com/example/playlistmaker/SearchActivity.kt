@@ -2,11 +2,14 @@ package com.example.playlistmaker
 
 import android.content.Intent
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
@@ -16,6 +19,7 @@ import com.google.android.material.button.MaterialButton
 import androidx.core.widget.doOnTextChanged
 import androidx.recyclerview.widget.RecyclerView
 import androidx.recyclerview.widget.LinearLayoutManager
+import kotlinx.coroutines.Runnable
 import retrofit2.Call
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
@@ -23,9 +27,27 @@ import retrofit2.Callback
 import retrofit2.Response
 
 class SearchActivity : AppCompatActivity() {
-    var searchText: String = ""
 
+    companion object {
+        private const val DELAY = 2000L
+        private const val CLICK_DEBOUNCE_DELAY = 1000L
+    }
+
+    private val mainThreadHandler = Handler(Looper.getMainLooper())
+    private lateinit var searchRunnable: Runnable
+    private var isSearchPending = false
+    private var isClickAllowed = true
+    var searchText: String = ""
     val tracks = arrayListOf<Track>()
+
+    private fun clickDebounce(): Boolean {
+        val current = isClickAllowed
+        if (isClickAllowed) {
+            isClickAllowed = false
+            mainThreadHandler.postDelayed({ isClickAllowed = true }, CLICK_DEBOUNCE_DELAY)
+        }
+        return current
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -60,10 +82,12 @@ class SearchActivity : AppCompatActivity() {
         val searchHistory = SearchHistory(sharedPrefs)
 
         fun onTrackSelected(track: Track) {
-            searchHistory.addTrack(track)
-            val playerIntent = Intent(this, AudioPlayerActivity::class.java)
-            playerIntent.putExtra("track", track)
-            startActivity(playerIntent)
+            if (clickDebounce()) {
+                searchHistory.addTrack(track)
+                val playerIntent = Intent(this, AudioPlayerActivity::class.java)
+                playerIntent.putExtra("track", track)
+                startActivity(playerIntent)
+            }
         }
 
         val tracksRecyclerView = findViewById<RecyclerView>(R.id.tracksRecyclerView)
@@ -71,6 +95,8 @@ class SearchActivity : AppCompatActivity() {
         tracksRecyclerView.adapter = TrackAdapter(tracks) { track ->
             onTrackSelected(track)
         }
+
+        val progressBar = findViewById<ProgressBar>(R.id.progressBar)
 
         val historyRecyclerView = findViewById<RecyclerView>(R.id.historyRecyclerView)
         historyRecyclerView.layoutManager = LinearLayoutManager(this)
@@ -104,22 +130,6 @@ class SearchActivity : AppCompatActivity() {
 
         var searchVersion = 0
 
-        searchEditText.doOnTextChanged { s, start, before, count ->
-            searchText = s?.toString() ?: ""
-            if (s.isNullOrEmpty()) {
-                clearButton.visibility = View.GONE
-                searchVersion += 1
-                tracks.clear()
-                emptyPlaceholder.visibility = View.GONE
-                errorPlaceholder.visibility = View.GONE
-                tracksRecyclerView.visibility = View.GONE
-                tracksRecyclerView.adapter?.notifyDataSetChanged()
-            } else {
-                clearButton.visibility = View.VISIBLE
-            }
-            updateHistoryVisibility()
-        }
-
         searchEditText.setOnFocusChangeListener { _, _ ->
             updateHistoryVisibility()
         }
@@ -138,6 +148,10 @@ class SearchActivity : AppCompatActivity() {
         }
 
         fun searchTracks(query: String) {
+            progressBar.visibility = View.VISIBLE
+            tracksRecyclerView.visibility = View.GONE
+            emptyPlaceholder.visibility = View.GONE
+            errorPlaceholder.visibility = View.GONE
             val call = iTunesApi.search(query)
             searchVersion += 1
             val requestVersion = searchVersion
@@ -149,6 +163,7 @@ class SearchActivity : AppCompatActivity() {
                     if (requestVersion != searchVersion) {
                         return
                     }
+                    progressBar.visibility = View.GONE
                     if (response.isSuccessful) {
                         errorPlaceholder.visibility = View.GONE
                         val foundTracks = response.body()?.results
@@ -176,10 +191,39 @@ class SearchActivity : AppCompatActivity() {
                     if (requestVersion != searchVersion) {
                         return
                     }
+                    progressBar.visibility = View.GONE
                     showError(query)
                 }
 
             })
+        }
+
+        searchRunnable = Runnable {
+            isSearchPending = false
+            searchTracks(searchText)
+        }
+
+        searchEditText.doOnTextChanged { s, start, before, count ->
+            searchVersion += 1
+            progressBar.visibility = View.GONE
+            searchText = s?.toString() ?: ""
+            errorPlaceholder.visibility = View.GONE
+            if (s.isNullOrEmpty()) {
+                clearButton.visibility = View.GONE
+                tracks.clear()
+                emptyPlaceholder.visibility = View.GONE
+                tracksRecyclerView.visibility = View.GONE
+                tracksRecyclerView.adapter?.notifyDataSetChanged()
+            } else {
+                clearButton.visibility = View.VISIBLE
+            }
+            updateHistoryVisibility()
+            mainThreadHandler.removeCallbacks(searchRunnable)
+            isSearchPending = false
+            if (searchText.isNotBlank()) {
+                mainThreadHandler.postDelayed(searchRunnable, DELAY)
+                isSearchPending = true
+            }
         }
 
         val retryButton = findViewById<MaterialButton>(R.id.retryButton)
@@ -190,6 +234,8 @@ class SearchActivity : AppCompatActivity() {
         searchEditText.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_DONE) {
                 if (searchText.isNotBlank()) {
+                    mainThreadHandler.removeCallbacks(searchRunnable)
+                    isSearchPending = false
                     searchTracks(searchText)
                 }
                 true
@@ -220,7 +266,12 @@ class SearchActivity : AppCompatActivity() {
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.main)) { v, insets ->
             val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
-            v.setPadding(systemBars.left, systemBars.top, systemBars.right, maxOf(systemBars.bottom, ime.bottom))
+            v.setPadding(
+                systemBars.left,
+                systemBars.top,
+                systemBars.right,
+                maxOf(systemBars.bottom, ime.bottom)
+            )
             insets
         }
     }
@@ -235,5 +286,23 @@ class SearchActivity : AppCompatActivity() {
         searchText = savedInstanceState.getString("SEARCH_TEXT", "")
         val searchEditText = findViewById<EditText>(R.id.searchEditText)
         searchEditText.setText(searchText)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        mainThreadHandler.removeCallbacks(searchRunnable)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (isSearchPending && searchText.isNotBlank()) {
+            mainThreadHandler.removeCallbacks(searchRunnable)
+            mainThreadHandler.postDelayed(searchRunnable, DELAY)
+        }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        mainThreadHandler.removeCallbacks(searchRunnable)
     }
 }
