@@ -28,6 +28,7 @@ class AudioPlayerActivity : AppCompatActivity() {
         private const val STATE_PREPARED = 1
         private const val STATE_PLAYING = 2
         private const val STATE_PAUSED = 3
+        private const val PROGRESS_UPDATE_DELAY = 300L
     }
 
     private var playerState = STATE_DEFAULT
@@ -150,7 +151,21 @@ class AudioPlayerActivity : AppCompatActivity() {
     }
 
     fun preparePlayer(previewUrl: String) {
-        mediaPlayer.setDataSource(previewUrl)
+        try {
+            mediaPlayer.setDataSource(previewUrl)
+        } catch (e: IOException) {
+            showPreviewUnavailable()
+            return
+        } catch (e: IllegalArgumentException) {
+            showPreviewUnavailable()
+            return
+        } catch (e: IllegalStateException) {
+            showPreviewUnavailable()
+            return
+        } catch (e: SecurityException) {
+            showPreviewUnavailable()
+            return
+        }
         mediaPlayer.setOnPreparedListener {
             play.isEnabled = true
             playerState = STATE_PREPARED
@@ -199,7 +214,7 @@ class AudioPlayerActivity : AppCompatActivity() {
         override fun run() {
             if (playerState == STATE_PLAYING) {
                 updateProgress()
-                mainThreadHandler.postDelayed(this, 300L)
+                mainThreadHandler.postDelayed(this, PROGRESS_UPDATE_DELAY)
             }
         }
     }
